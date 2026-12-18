@@ -294,7 +294,7 @@ td {
 
 .screen-share-wrap {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 16px;
   margin-bottom: 16px;
 }
@@ -593,6 +593,32 @@ td {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 14px;
+}
+
+.btn-sm {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.mobile-share-card {
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #eff6ff;
+}
+
+.mobile-share-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.mobile-share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .join-box {

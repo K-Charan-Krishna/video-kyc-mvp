@@ -5,6 +5,7 @@ export default function VideoTile({
   label,
   badge,
   isLocal = false,
+  mirror,
   fit = "cover",
   emptyText = "Waiting for video...",
   videoRef: externalVideoRef,
@@ -22,8 +23,11 @@ export default function VideoTile({
     };
   }, [track, videoRef]);
 
+  const shouldMirror =
+    mirror !== undefined ? mirror : isLocal && fit !== "contain";
+
   const classes = [
-    isLocal && fit !== "contain" ? "mirror" : "",
+    shouldMirror ? "mirror" : "",
     fit === "contain" ? "fit-contain" : "",
   ]
     .filter(Boolean)

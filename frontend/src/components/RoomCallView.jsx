@@ -29,8 +29,40 @@ export default function RoomCallView({
 }) {
   const peerVideoRef = useRef(null);
   const peerScreenRef = useRef(null);
+  const imageInputRef = useRef(null);
   const [snapshotCategory, setSnapshotCategory] = useState("HOUSE_PHOTO");
+  const [showMobileShareOptions, setShowMobileShareOptions] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const hasScreenShare = Boolean(peer?.screenTrack || room.localScreenTrack);
+
+  const handleScreenShareClick = async () => {
+    const res = await room.toggleScreenShare();
+    if (res?.needsMobileFallback) {
+      setShowMobileShareOptions(true);
+    } else if (res?.started || res?.stopped) {
+      setShowMobileShareOptions(false);
+    }
+  };
+
+  const handleImageFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const ok = await room.startImageScreenShare(file);
+    if (ok) {
+      setShowMobileShareOptions(false);
+    }
+  };
+
+  const handleCopyCurrentLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   const captureFromVideoElement = async (videoEl, sourceTag) => {
     if (!videoEl || !videoEl.videoWidth || !videoEl.videoHeight) {
@@ -133,11 +165,22 @@ export default function RoomCallView({
           <VideoTile
             track={room.localVideoTrack}
             label={selfLabel}
-            badge="Live"
+            badge={
+              room.cameraFacingMode === "environment" ? "Back Cam" : "Front Cam"
+            }
             isLocal
+            mirror={room.cameraFacingMode !== "environment"}
             emptyText="Camera off"
           />
         </div>
+
+        <input
+          ref={imageInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleImageFileChange}
+          style={{ display: "none" }}
+        />
 
         <div className="controls">
           <button onClick={room.toggleMic} className="btn">
@@ -147,20 +190,62 @@ export default function RoomCallView({
             {room.cameraEnabled ? "Turn Camera Off" : "Turn Camera On"}
           </button>
           <button
-            onClick={room.toggleScreenShare}
+            onClick={() => room.switchCamera()}
+            disabled={room.switchingCamera}
+            className="btn"
+            title="Switch between Front and Back camera"
+          >
+            {room.switchingCamera
+              ? "Switching Camera..."
+              : room.cameraFacingMode === "environment"
+              ? "Switch to Front Cam"
+              : "Switch to Back Cam"}
+          </button>
+          <button
+            onClick={handleScreenShareClick}
             className={`btn ${room.screenShareEnabled ? "btn-active" : ""}`}
             title={
               room.canScreenShare
                 ? "Share your screen"
-                : "Screen sharing is not supported on this mobile browser"
+                : "Share a screenshot, document image, or back camera view"
             }
           >
             {room.screenShareEnabled
               ? "Stop Screen Share"
               : room.canScreenShare
               ? "Share Screen"
-              : "Share Screen (Unsupported)"}
+              : "Share Screen / Doc"}
           </button>
+
+          {!room.screenShareEnabled && room.canScreenShare && (
+            <button
+              type="button"
+              onClick={() => imageInputRef.current?.click()}
+              className="btn"
+              title="Share a screenshot or document image directly"
+            >
+              Share Image / Doc
+            </button>
+          )}
+
+          {room.screenShareKind === "image" && (
+            <>
+              <button
+                type="button"
+                onClick={room.rotateSharedImage}
+                className="btn"
+              >
+                Rotate Doc ({room.sharedImageRotation}°)
+              </button>
+              <button
+                type="button"
+                onClick={() => imageInputRef.current?.click()}
+                className="btn"
+              >
+                Change Image
+              </button>
+            </>
+          )}
 
           {agentTools && (
             <button
@@ -198,6 +283,54 @@ export default function RoomCallView({
             </button>
           )}
         </div>
+
+        {showMobileShareOptions && !room.screenShareEnabled && (
+          <div className="mobile-share-card">
+            <div className="mobile-share-head">
+              <strong>Share Document or Screen on Mobile</strong>
+              <button
+                type="button"
+                onClick={() => setShowMobileShareOptions(false)}
+                className="btn btn-sm"
+              >
+                Close
+              </button>
+            </div>
+            <p className="muted" style={{ margin: "6px 0 12px", fontSize: 13 }}>
+              This mobile browser restricts live OS screen capture (iOS Safari /
+              in-app browsers block <code>getDisplayMedia</code>). You can share
+              any screenshot or document photo directly into the call, or flip
+              to your back camera:
+            </p>
+            <div className="mobile-share-actions">
+              <button
+                type="button"
+                onClick={() => imageInputRef.current?.click()}
+                className="btn btn-primary"
+              >
+                Share Screenshot / Document Image
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await room.switchCamera("environment");
+                  setShowMobileShareOptions(false);
+                }}
+                disabled={room.switchingCamera}
+                className="btn"
+              >
+                Use Back Camera
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyCurrentLink}
+                className="btn"
+              >
+                {copiedLink ? "Link Copied!" : "Copy Link for Chrome"}
+              </button>
+            </div>
+          </div>
+        )}
 
         {agentTools && (
           <div className="watermark-bar">
