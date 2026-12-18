@@ -1,0 +1,26 @@
+{
+  "name": "video-kyc-livekit-backend",
+  "version": "1.0.0",
+  "description": "Minimal Video KYC Backend using LiveKit and MongoDB (livekit-kyc collection)",
+  "main": "app.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node app.js",
+    "dev": "nodemon app.js",
+    "migrate": "node migrations/migrate.js",
+    "migrate:fresh": "node migrations/migrate.js --fresh"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1",
+    "ffmpeg-static": "^5.3.0",
+    "fluent-ffmpeg": "^2.1.3",
+    "livekit-server-sdk": "^2.9.1",
+    "mongoose": "^8.7.0",
+    "multer": "^2.5.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.7"
+  }
+}
