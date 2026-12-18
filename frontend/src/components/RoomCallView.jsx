@@ -149,8 +149,17 @@ export default function RoomCallView({
           <button
             onClick={room.toggleScreenShare}
             className={`btn ${room.screenShareEnabled ? "btn-active" : ""}`}
+            title={
+              room.canScreenShare
+                ? "Share your screen"
+                : "Screen sharing is not supported on this mobile browser"
+            }
           >
-            {room.screenShareEnabled ? "Stop Screen Share" : "Share Screen"}
+            {room.screenShareEnabled
+              ? "Stop Screen Share"
+              : room.canScreenShare
+              ? "Share Screen"
+              : "Share Screen (Unsupported)"}
           </button>
 
           {agentTools && (

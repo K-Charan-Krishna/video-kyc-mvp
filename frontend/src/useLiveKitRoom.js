@@ -262,18 +262,36 @@ export default function useLiveKitRoom({ onParticipantChange } = {}) {
     syncStateFromRoom(room);
   }, [syncStateFromRoom]);
 
+  const canScreenShare =
+    typeof navigator !== "undefined" &&
+    Boolean(navigator.mediaDevices?.getDisplayMedia);
+
   const toggleScreenShare = useCallback(async () => {
     const room = roomRef.current;
     if (!room) return;
     setWarning("");
     const next = !room.localParticipant.isScreenShareEnabled;
+
+    if (next && !navigator.mediaDevices?.getDisplayMedia) {
+      setWarning(
+        "Screen sharing is not supported by this mobile browser (iOS Safari / in-app browsers block getDisplayMedia). Open in Android Chrome or desktop, or show the document on camera."
+      );
+      return;
+    }
+
     try {
-      await room.localParticipant.setScreenShareEnabled(next, { audio: true });
+      // Use audio: false (matching mobile-safe getDisplayMedia) so Android Chrome does not fail
+      await room.localParticipant.setScreenShareEnabled(next, { audio: false });
       syncStateFromRoom(room);
     } catch (err) {
-      // Ignore user cancelling browser screen picker
-      if (err?.name !== "NotAllowedError" && err?.name !== "AbortError") {
-        setWarning(`Screen share error: ${err?.message || "Unable to share screen"}`);
+      if (err?.name === "NotAllowedError" || err?.name === "AbortError") {
+        setWarning(
+          "Screen share was cancelled or blocked by browser permissions."
+        );
+      } else {
+        setWarning(
+          `Screen share failed on this device: ${err?.message || "Not supported"}`
+        );
       }
       syncStateFromRoom(room);
     }
@@ -322,6 +340,7 @@ export default function useLiveKitRoom({ onParticipantChange } = {}) {
     micEnabled,
     cameraEnabled,
     screenShareEnabled,
+    canScreenShare,
     messages,
     error,
     warning,
