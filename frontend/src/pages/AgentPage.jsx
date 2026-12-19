@@ -33,6 +33,12 @@ export default function AgentPage() {
 
   const room = useLiveKitRoom({
     onParticipantChange: fetchMeetings,
+    onDocumentUploaded: (doc) => {
+      setStatusMessage(
+        `Candidate uploaded ${doc?.category || "document"}: ${doc?.fileName || ""}`
+      );
+      fetchMeetings();
+    },
   });
 
   const candidatePeer = room.remoteParticipants[0] || null;
@@ -305,6 +311,25 @@ export default function AgentPage() {
                             ))}
                           </div>
                         )}
+                        {Array.isArray(m.candidateDocs) &&
+                          m.candidateDocs.length > 0 && (
+                            <div className="snapshot-links">
+                              {m.candidateDocs.map((doc) => (
+                                <a
+                                  key={doc.fileName}
+                                  href={getMeetingFileUrl(
+                                    m.meetingId,
+                                    doc.fileName
+                                  )}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="file-link"
+                                >
+                                  [DOC: {doc.category}] {doc.fileName}
+                                </a>
+                              ))}
+                            </div>
+                          )}
                       </div>
                     </td>
                     <td className="actions">

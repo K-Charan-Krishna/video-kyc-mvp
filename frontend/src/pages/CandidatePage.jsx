@@ -4,6 +4,7 @@ import {
   extractApiError,
   getCandidateLiveKitToken,
   getCandidateSession,
+  uploadCandidateDocument,
 } from "../api";
 import ChatPanel from "../components/ChatPanel";
 import {
@@ -131,12 +132,16 @@ export default function CandidatePage() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [copiedLink, setCopiedLink] = useState(false);
   const [dismissedBanner, setDismissedBanner] = useState(false);
+  const [docCategory, setDocCategory] = useState("IDENTITY_PROOF");
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [uploadedDocs, setUploadedDocs] = useState([]);
 
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const markerInstanceRef = useRef(null);
   const touchStartRef = useRef(null);
   const imageInputRef = useRef(null);
+  const docUploadInputRef = useRef(null);
   const prevMsgCountRef = useRef(0);
 
   useEffect(() => {
@@ -337,6 +342,10 @@ export default function CandidatePage() {
   };
 
   const handleScreenShareClick = async () => {
+    if (isMobile && !room.screenShareEnabled && !room.canScreenShare) {
+      setMobileShareOpen(true);
+      return;
+    }
     const res = await room.toggleScreenShare();
     if (res?.needsMobileFallback) {
       setMobileShareOpen(true);
@@ -352,6 +361,28 @@ export default function CandidatePage() {
     const ok = await room.startImageScreenShare(file);
     if (ok) {
       setMobileShareOpen(false);
+    }
+  };
+
+  const handleDocUploadChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadingDoc(true);
+    setErrorMessage("");
+    try {
+      const saved = await uploadCandidateDocument(meetingId, {
+        token,
+        file,
+        category: docCategory,
+      });
+      setUploadedDocs((prev) => [...prev, saved]);
+      await room.notifyDocumentUploaded(saved);
+      setMobileShareOpen(false);
+    } catch (err) {
+      setErrorMessage(extractApiError(err, "Document upload failed"));
+    } finally {
+      setUploadingDoc(false);
     }
   };
 
@@ -697,15 +728,24 @@ export default function CandidatePage() {
     );
   }
 
-  // Hidden file input for mobile/desktop screenshot & document image sharing
+  // Hidden file inputs for screenshot/image screen share and PDF/photo upload
   const hiddenImageInput = (
-    <input
-      ref={imageInputRef}
-      type="file"
-      accept="image/*"
-      onChange={handleImageFileChange}
-      style={{ display: "none" }}
-    />
+    <>
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleImageFileChange}
+        style={{ display: "none" }}
+      />
+      <input
+        ref={docUploadInputRef}
+        type="file"
+        accept="image/*,.pdf"
+        onChange={handleDocUploadChange}
+        style={{ display: "none" }}
+      />
+    </>
   );
 
   // Mobile Share Fallback Modal (when getDisplayMedia is blocked or unavailable)
@@ -716,7 +756,7 @@ export default function CandidatePage() {
     >
       <div className="kyc-modal" onClick={(e) => e.stopPropagation()}>
         <div className="kyc-modal-head">
-          <strong>Share Document or Screen</strong>
+          <strong>Share Screen / Document on Mobile</strong>
           <button
             type="button"
             className="btn btn-sm"
@@ -727,10 +767,8 @@ export default function CandidatePage() {
         </div>
         <div className="kyc-modal-body">
           <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
-            This mobile browser blocks live OS screen capture (iOS Safari /
-            in-app browsers disable <code>getDisplayMedia</code>). You can share
-            a screenshot or document image directly into the call, or switch to
-            your back camera:
+            Mobile browsers block OS-level <code>getDisplayMedia</code> screen
+            capture. Use any of these options to show your document to the Agent:
           </p>
           <div className="kyc-modal-stack">
             <button
@@ -740,8 +778,33 @@ export default function CandidatePage() {
               style={{ width: "100%" }}
             >
               <UploadImageIcon size={18} />
-              <span>Share Screenshot / Document Image</span>
+              <span>Share Screenshot / Photo Live</span>
             </button>
+
+            <div className="kyc-upload-box">
+              <label className="kyc-field" style={{ marginBottom: 8 }}>
+                <span>Upload Proof (Image or PDF)</span>
+                <select
+                  value={docCategory}
+                  onChange={(e) => setDocCategory(e.target.value)}
+                >
+                  <option value="IDENTITY_PROOF">Identity Proof</option>
+                  <option value="ADDRESS_PROOF">Address Proof</option>
+                  <option value="HOUSE_PHOTO">House / Building</option>
+                  <option value="SCREENSHOT">DigiLocker / Screenshot</option>
+                </select>
+              </label>
+              <button
+                type="button"
+                disabled={uploadingDoc}
+                onClick={() => docUploadInputRef.current?.click()}
+                className="btn"
+                style={{ width: "100%" }}
+              >
+                {uploadingDoc ? "Uploading..." : "Choose File / PDF to Upload"}
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={async () => {
@@ -756,7 +819,7 @@ export default function CandidatePage() {
               <span>
                 {room.switchingCamera
                   ? "Switching Camera..."
-                  : "Switch to Back Camera"}
+                  : "Flip to Back Camera"}
               </span>
             </button>
             <button
@@ -765,7 +828,7 @@ export default function CandidatePage() {
               className="btn"
               style={{ width: "100%" }}
             >
-              {copiedLink ? "Meeting Link Copied!" : "Copy Link to Open in Chrome"}
+              {copiedLink ? "Meeting Link Copied!" : "Copy Link for Desktop"}
             </button>
           </div>
         </div>
@@ -959,7 +1022,10 @@ export default function CandidatePage() {
               <span>{activeBannerText}</span>
               <button
                 type="button"
-                onClick={() => setDismissedBanner(true)}
+                onClick={() => {
+                  setDismissedBanner(true);
+                  room.clearWarning();
+                }}
                 className="kyc-alert-close"
                 aria-label="Dismiss"
               >
@@ -1394,6 +1460,37 @@ export default function CandidatePage() {
               onSend={room.sendChat}
               disabled={!room.connected}
             />
+
+            <div className="kyc-desktop-paper">
+              <div className="kyc-sidebar-title">
+                Upload Document / Screenshot
+              </div>
+              <div className="kyc-modal-stack">
+                <select
+                  value={docCategory}
+                  onChange={(e) => setDocCategory(e.target.value)}
+                  className="kyc-select"
+                >
+                  <option value="IDENTITY_PROOF">Identity Proof</option>
+                  <option value="ADDRESS_PROOF">Address Proof</option>
+                  <option value="HOUSE_PHOTO">House / Building</option>
+                  <option value="SCREENSHOT">DigiLocker / Screenshot</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={uploadingDoc}
+                  onClick={() => docUploadInputRef.current?.click()}
+                  className="btn"
+                >
+                  {uploadingDoc ? "Uploading..." : "Choose File / PDF"}
+                </button>
+                {uploadedDocs.map((d) => (
+                  <small key={d.fileName} className="ok-text">
+                    Uploaded: {d.fileName}
+                  </small>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       </div>

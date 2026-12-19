@@ -86,6 +86,18 @@ export async function uploadCandidateSnapshot(
   return res.data.data;
 }
 
+export async function uploadCandidateDocument(
+  meetingId,
+  { token, file, category }
+) {
+  const form = new FormData();
+  form.append("token", token);
+  form.append("category", category || "IDENTITY_PROOF");
+  form.append("file", file, file.name || `doc_${Date.now()}.jpg`);
+  const res = await client.post(`/meetings/${meetingId}/candidate-upload`, form);
+  return res.data.data;
+}
+
 export function getMeetingFileUrl(meetingId, fileName) {
   return `${API_BASE}/meetings/${encodeURIComponent(
     meetingId

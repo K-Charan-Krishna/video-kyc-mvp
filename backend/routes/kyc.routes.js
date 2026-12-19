@@ -573,6 +573,63 @@ router.post(
   }
 );
 
+// Candidate uploads ID/Address proof or screenshot during call -> stored in STORAGE_DIR/<meetingId>/
+router.post(
+  "/meetings/:meetingId/candidate-upload",
+  upload.single("file"),
+  async (req, res) => {
+    try {
+      const { meetingId } = req.params;
+      const token = String(
+        req.body.token || req.query.token || req.headers["x-candidate-token"] || ""
+      ).trim();
+
+      if (!token) {
+        return res.status(401).json({ ok: false, error: "Candidate token is required" });
+      }
+      if (!req.file) {
+        return res.status(400).json({ ok: false, error: "Document file is required" });
+      }
+
+      const meeting = await LivekitKyc.findOne({
+        meetingId,
+        candidateJoinToken: token,
+      });
+      if (!meeting) {
+        return res.status(404).json({ ok: false, error: "Invalid meeting credentials" });
+      }
+
+      const category =
+        String(req.body.category || "IDENTITY_PROOF")
+          .trim()
+          .toUpperCase()
+          .replace(/[^A-Z0-9_]/g, "_") || "IDENTITY_PROOF";
+      const origExt = path.extname(req.file.originalname || "").toLowerCase();
+      const safeExt = [".jpg", ".jpeg", ".png", ".webp", ".pdf"].includes(origExt)
+        ? origExt
+        : ".jpg";
+
+      const meetingDir = getMeetingStorageDir(meeting.meetingId);
+      const fileName = `doc_${category}_${meeting.meetingId}_${Date.now()}${safeExt}`;
+      const filePath = path.join(meetingDir, fileName);
+      fs.writeFileSync(filePath, req.file.buffer);
+
+      const docEntry = {
+        fileName,
+        filePath,
+        category,
+        uploadedAt: new Date(),
+      };
+      meeting.candidateDocs.push(docEntry);
+      await meeting.save();
+
+      res.status(201).json({ ok: true, data: docEntry });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  }
+);
+
 // Stream or download stored MP4 recording / JPG snapshot from STORAGE_DIR/<meetingId>/
 router.get("/meetings/:meetingId/files/:fileName", async (req, res) => {
   try {

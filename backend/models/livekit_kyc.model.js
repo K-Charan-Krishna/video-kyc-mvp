@@ -11,6 +11,16 @@ const SnapshotSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const CandidateDocSchema = new mongoose.Schema(
+  {
+    fileName: { type: String, required: true },
+    filePath: { type: String, required: true },
+    category: { type: String, default: "IDENTITY_PROOF" },
+    uploadedAt: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
 const LivekitKycSchema = new mongoose.Schema(
   {
     meetingId: { type: String, required: true, unique: true, index: true },
@@ -41,6 +51,7 @@ const LivekitKycSchema = new mongoose.Schema(
     recordingDurationSec: { type: Number, default: null },
     recordedAt: { type: Date, default: null },
     snapshots: { type: [SnapshotSchema], default: [] },
+    candidateDocs: { type: [CandidateDocSchema], default: [] },
   },
   {
     collection: "livekit-kyc",

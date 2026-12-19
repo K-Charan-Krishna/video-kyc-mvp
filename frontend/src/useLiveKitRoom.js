@@ -2,6 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { LocalVideoTrack, Room, RoomEvent, Track } from "livekit-client";
 
 const CHAT_TOPIC = "chat";
+const DOC_UPLOAD_TOPIC = "doc-uploaded";
+
+function isMobileUserAgent() {
+  if (typeof navigator === "undefined") return false;
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+}
 
 function parseParticipantRole(metadata) {
   try {
@@ -58,7 +64,10 @@ function drawRotatedImageFit(ctx, img, canvasWidth, canvasHeight, rotationDeg) {
  * Minimal React hook around livekit-client Room for 1-to-1 Video KYC
  * with camera, mic, camera flip (front/back), screen/document sharing, and DataChannel chat.
  */
-export default function useLiveKitRoom({ onParticipantChange } = {}) {
+export default function useLiveKitRoom({
+  onParticipantChange,
+  onDocumentUploaded,
+} = {}) {
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [roomId, setRoomId] = useState("");
@@ -86,6 +95,8 @@ export default function useLiveKitRoom({ onParticipantChange } = {}) {
   const displayTrackCleanupRef = useRef(null);
   const onParticipantChangeRef = useRef(onParticipantChange);
   onParticipantChangeRef.current = onParticipantChange;
+  const onDocumentUploadedRef = useRef(onDocumentUploaded);
+  onDocumentUploadedRef.current = onDocumentUploaded;
 
   const refreshVideoDevices = useCallback(async () => {
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.enumerateDevices) {
@@ -302,6 +313,15 @@ export default function useLiveKitRoom({ onParticipantChange } = {}) {
       room.on(RoomEvent.TrackMuted, refresh);
       room.on(RoomEvent.TrackUnmuted, refresh);
       room.on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
+        if (topic === DOC_UPLOAD_TOPIC) {
+          try {
+            const docPayload = JSON.parse(new TextDecoder().decode(payload));
+            onDocumentUploadedRef.current?.(docPayload);
+          } catch {
+            // ignore malformed payload
+          }
+          return;
+        }
         if (topic && topic !== CHAT_TOPIC) return;
         try {
           const decoded = JSON.parse(new TextDecoder().decode(payload));
@@ -590,6 +610,7 @@ export default function useLiveKitRoom({ onParticipantChange } = {}) {
 
   const canScreenShare =
     typeof navigator !== "undefined" &&
+    !isMobileUserAgent() &&
     Boolean(navigator.mediaDevices?.getDisplayMedia);
 
   const stopScreenShare = useCallback(async () => {
@@ -730,18 +751,23 @@ export default function useLiveKitRoom({ onParticipantChange } = {}) {
       return { started: false, stopped: true };
     }
 
-    if (!navigator.mediaDevices?.getDisplayMedia) {
+    if (isMobileUserAgent() || !navigator.mediaDevices?.getDisplayMedia) {
       return { started: false, needsMobileFallback: true };
     }
 
     try {
-      // Use audio: false (matching mobile-safe getDisplayMedia) so Android Chrome does not fail
+      // Use audio: false (matching mobile-safe getDisplayMedia) so browsers don't fail on tab audio
       await room.localParticipant.setScreenShareEnabled(true, { audio: false });
       setScreenShareKind("display");
       syncStateFromRoom(room);
       return { started: true, kind: "display" };
     } catch (err) {
       if (err?.name === "NotAllowedError" || err?.name === "AbortError") {
+        // On narrow mobile viewports (e.g. mobile browser/emulation), fall back to mobile doc/image sharing
+        if (typeof window !== "undefined" && window.innerWidth < 900) {
+          syncStateFromRoom(room);
+          return { started: false, needsMobileFallback: true };
+        }
         setWarning(
           "Screen share was cancelled or blocked by browser permissions."
         );
@@ -821,6 +847,20 @@ export default function useLiveKitRoom({ onParticipantChange } = {}) {
     return true;
   }, []);
 
+  const notifyDocumentUploaded = useCallback(async (docInfo) => {
+    const room = roomRef.current;
+    if (!room || !docInfo) return;
+    const bytes = new TextEncoder().encode(JSON.stringify(docInfo));
+    await room.localParticipant.publishData(bytes, {
+      reliable: true,
+      topic: DOC_UPLOAD_TOPIC,
+    });
+  }, []);
+
+  const clearWarning = useCallback(() => {
+    setWarning("");
+  }, []);
+
   useEffect(() => {
     refreshVideoDevices();
     const mediaDevices =
@@ -862,5 +902,7 @@ export default function useLiveKitRoom({ onParticipantChange } = {}) {
     startImageScreenShare,
     rotateSharedImage,
     sendChat,
+    notifyDocumentUploaded,
+    clearWarning,
   };
 }
